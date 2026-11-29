@@ -1849,6 +1849,12 @@ func _sign_out() -> void:
 func _open_wizard(item: Dictionary) -> void:
 	if _busy:
 		return
+	# The list of waiting downloads is only as fresh as the last sync. An
+	# archive that has gone since, because it was installed or discarded some
+	# other way, is dropped from the list instead of failing with a path.
+	if not FileAccess.file_exists(str(item.get("path", ""))) and not DirAccess.dir_exists_absolute(str(item.get("path", ""))):
+		await _sync("downloads", "%s is not waiting any more. It was installed or removed since this list was read." % item.get("module_name", item.get("name", "That download")))
+		return
 	_wizard_path = str(item.get("path", ""))
 	_wizard_name = str(item.get("module_name", item.get("name", "Installer")))
 	_wizard_step = 0
