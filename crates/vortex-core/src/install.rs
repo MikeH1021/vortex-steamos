@@ -401,6 +401,22 @@ fn install_prepared(
         .map(|meta| meta.mod_name.trim().to_string())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| display_name(source));
+    // A mod page can hold several files that are installed side by side: a
+    // main file and a preloader, a core and a patch. Under the page's name
+    // alone the second one reads as a duplicate, so it also carries its own.
+    if let Some(meta) = &meta {
+        let title = meta.file_title.trim();
+        let sibling = mods.iter().any(|entry| {
+            entry.nexus.as_ref().is_some_and(|nexus| {
+                nexus.domain == meta.domain
+                    && nexus.mod_id == meta.mod_id
+                    && nexus.file_id != meta.file_id
+            })
+        });
+        if sibling && !title.is_empty() && !title.eq_ignore_ascii_case(&name) {
+            name = format!("{name}: {title}");
+        }
+    }
     let id = unique_id(&mods, &slug(&name));
     let dest = deploy::mod_dir(staging, &id);
     if dest.exists() {
@@ -1259,6 +1275,43 @@ mod tests {
         assert_eq!(name("Mod-2.zip"), "Mod-2");
         assert_eq!(name("A-10-Warthog.zip"), "A-10-Warthog");
         assert_eq!(name("Campfire.zip"), "Campfire");
+    }
+
+    #[test]
+    fn a_second_file_from_one_mod_page_carries_its_own_title() {
+        let root = tempfile::tempdir().unwrap();
+        let staging = root.path().join("staging");
+        let incoming = incoming_dir(&staging);
+        fs::create_dir_all(&incoming).unwrap();
+        for (file, id, title, plugin) in [
+            ("EngineFixes-1.zip", 1, "Engine Fixes - Main File", "Main.esp"),
+            ("EngineFixes-2.zip", 2, "Engine Fixes - SKSE64 Preloader", "Pre.esp"),
+        ] {
+            let archive = incoming.join(file);
+            write_zip(&archive, &[(plugin, b"plugin")]);
+            write_meta(
+                &archive,
+                &DownloadMeta {
+                    domain: "skyrimspecialedition".into(),
+                    mod_id: 17230,
+                    file_id: id,
+                    mod_name: "SSE Engine Fixes".into(),
+                    file_title: title.into(),
+                    version: "7".into(),
+                },
+            )
+            .unwrap();
+            install_incoming(&staging, &InstalledFiles::empty(), &InstallRules::bethesda()).unwrap();
+        }
+        let names: Vec<String> = deploy::load_mods(&staging)
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        assert_eq!(
+            names,
+            ["SSE Engine Fixes", "SSE Engine Fixes: Engine Fixes - SKSE64 Preloader"]
+        );
     }
 
     #[test]
