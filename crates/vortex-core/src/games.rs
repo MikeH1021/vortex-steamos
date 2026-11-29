@@ -168,6 +168,10 @@ pub struct Extender {
     pub name: String,
     /// File in the game folder that shows it is installed.
     pub loader: String,
+    /// The game's launcher, which Steam starts. When it is named, the loader
+    /// takes its place so Steam starts the game through the extender.
+    #[serde(default)]
+    pub launcher: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

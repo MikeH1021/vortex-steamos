@@ -103,10 +103,12 @@ Turning a mod off takes its files out of the game folder and keeps the mod insta
 - Plugin lists are written the way each game expects. Special Edition and Fallout 4 use the `*Plugin.esp` format and leave base masters out. The older games list enabled plugins and take their order from file timestamps.
 - `.rar` archives are unpacked with `bsdtar`, `7z`, or `unrar` from the system, whichever is there. Bazzite ships `7z` and `unrar`.
 - A script extender or other mod that ships programs and libraries for the game folder itself (SKSE's loader, an engine-fix DLL) has those files placed next to the game's own program, and the rest in `Data`.
+- While a script extender is installed, Steam starts the game through it. Steam always starts the game's launcher, so the launcher is kept beside itself as `<name>.vortex_backup` and the extender's loader takes its name. No launch option is needed, and it works in Game Mode. The game's own launcher no longer opens while this is in place, so display settings are changed in the game's settings file. Turning the extender off or removing it puts the launcher back. This has been used with Skyrim and SKSE. Skyrim Special Edition, Fallout 4, and Fallout: New Vegas use the same mechanism and have not been tried.
+- A plugin that is built on another plugin that is not installed is kept off, and the Plugins screen says what it needs. With such a plugin on, a Bethesda game quits at the main menu.
 
 ## What it does not do yet
 
-- Starting a script extender. SKSE, F4SE, and the like are installed into the game folder, but Steam still starts the game's own program. For Skyrim and Skyrim Special Edition the Mods screen shows the launch option that points Steam at the loader. That line has not been tried in a game yet.
+- Starting a script extender for games other than Skyrim, Skyrim Special Edition, Fallout 4, and Fallout: New Vegas. For those four it is done for you, as described under "How it works". For the rest the extender is installed into the game folder, and pointing Steam at its loader is up to you.
 - ENB and other mods that put whole folders, or files other than `.exe`, `.dll`, and `.asi`, into the game folder of a Bethesda game. Install those by hand.
 - Load order files, file merging, and helper tools for the games ported from Vortex. Baldur's Gate 3 mods, for one, are installed here and then switched on in the game's own mod manager.
 - Games Vortex only finds through the Windows registry or another store, such as The Sims 4, World of Tanks, and Halo: The Master Chief Collection.

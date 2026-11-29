@@ -33,6 +33,10 @@ pub struct Plugin {
     pub name: String,
     pub enabled: bool,
     pub native: bool,
+    /// Plugins this one is built on that are not installed. The game quits at
+    /// the main menu when a plugin like that is on, so it is kept off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_masters: Vec<String>,
 }
 
 /// Read the two list files into one ordered plugin list.
@@ -79,6 +83,7 @@ pub fn read_lists(
                 name,
                 enabled,
                 native: is_native,
+                missing_masters: Vec::new(),
             }
         })
         .collect()
@@ -153,7 +158,15 @@ pub fn set_plugin_enabled(
             plugin.name
         )));
     }
-    plugin.enabled = enabled.unwrap_or(!plugin.enabled);
+    let turn_on = enabled.unwrap_or(!plugin.enabled);
+    if turn_on && !plugin.missing_masters.is_empty() {
+        return Err(invalid(format!(
+            "{} needs {}, which is not installed. The game would quit at the main menu with it on.",
+            plugin.name,
+            plugin.missing_masters.join(", ")
+        )));
+    }
+    plugin.enabled = turn_on;
     write_lists(files, &plugins)?;
     Ok(plugins)
 }
@@ -268,6 +281,7 @@ fn merged(files: &PluginFiles<'_>) -> io::Result<Vec<Plugin>> {
             name: found.clone(),
             enabled: remembered[at].1,
             native: false,
+            missing_masters: Vec::new(),
         };
         match after {
             Some(index) => result.insert(index + 1, plugin),
@@ -278,9 +292,56 @@ fn merged(files: &PluginFiles<'_>) -> io::Result<Vec<Plugin>> {
         let is_native = is_native(found, files.native);
         push_plugin(&mut result, found.clone(), is_native || !launcher_list, is_native);
     }
+    // A plugin built on another plugin that is not there makes the game quit
+    // at the main menu. It stays off, and says what it is waiting for.
+    for plugin in result.iter_mut().filter(|plugin| !plugin.native) {
+        plugin.missing_masters = plugin_masters(&files.data_dir.join(&plugin.name))
+            .into_iter()
+            .filter(|master| find_disk_name(&on_disk, master).is_none())
+            .collect();
+        if !plugin.missing_masters.is_empty() {
+            plugin.enabled = false;
+        }
+    }
     // Stable, so plugins keep their order inside each block.
     result.sort_by_key(load_rank);
     Ok(result)
+}
+
+/// The master files a plugin names in its header.
+///
+/// A plugin starts with one `TES4` record: a header, then fields of a
+/// four-letter tag, a two-byte length, and data. Each `MAST` field is a master's
+/// file name. Oblivion's record header is 20 bytes, every later game's is 24.
+pub fn plugin_masters(path: &Path) -> Vec<String> {
+    use std::io::Read;
+    let mut head = vec![0u8; 16 * 1024];
+    let Ok(read) = std::fs::File::open(path).and_then(|mut file| file.read(&mut head)) else {
+        return Vec::new();
+    };
+    head.truncate(read);
+    if head.len() < 24 || &head[..4] != b"TES4" {
+        return Vec::new();
+    }
+    let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+    let start = if &head[20..24] == b"HEDR" { 20 } else { 24 };
+    let end = (start + size).min(head.len());
+    let mut masters = Vec::new();
+    let mut at = start;
+    while at + 6 <= end {
+        let tag = &head[at..at + 4];
+        let len = u16::from_le_bytes([head[at + 4], head[at + 5]]) as usize;
+        let data = at + 6;
+        if data + len > end {
+            break;
+        }
+        if tag == b"MAST" {
+            let name: Vec<u8> = head[data..data + len].iter().copied().take_while(|b| *b != 0).collect();
+            masters.push(String::from_utf8_lossy(&name).into_owned());
+        }
+        at = data + len;
+    }
+    masters
 }
 
 fn has_plugin(plugins: &[Plugin], name: &str) -> bool {
@@ -402,6 +463,7 @@ fn push_plugin(plugins: &mut Vec<Plugin>, name: String, enabled: bool, native: b
         name,
         enabled,
         native,
+        missing_masters: Vec::new(),
     });
 }
 
@@ -489,6 +551,7 @@ mod tests {
             name: name.to_string(),
             enabled,
             native,
+            missing_masters: Vec::new(),
         }
     }
 
@@ -549,6 +612,73 @@ mod tests {
         assert_eq!(read[0].name, "Skyrim.esm");
         assert!(read[0].enabled && read[0].native);
         assert!(read[1].enabled && !read[1].native);
+    }
+
+    #[test]
+    fn a_plugin_missing_its_masters_stays_off() {
+        fn tes4(masters: &[&str]) -> Vec<u8> {
+            let mut body = Vec::new();
+            let mut field = |tag: &[u8; 4], data: &[u8]| {
+                body.extend_from_slice(tag);
+                body.extend_from_slice(&(data.len() as u16).to_le_bytes());
+                body.extend_from_slice(data);
+            };
+            field(b"HEDR", &[0u8; 12]);
+            for master in masters {
+                let mut name = master.as_bytes().to_vec();
+                name.push(0);
+                field(b"MAST", &name);
+                field(b"DATA", &[0u8; 8]);
+            }
+            let mut out = b"TES4".to_vec();
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&[0u8; 16]);
+            out.extend_from_slice(&body);
+            out
+        }
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("Data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("Skyrim.esm"), tes4(&[])).unwrap();
+        std::fs::write(data.join("Fine.esp"), tes4(&["skyrim.esm"])).unwrap();
+        std::fs::write(
+            data.join("Patch.esp"),
+            tes4(&["Skyrim.esm", "HighResTexturePack01.esp"]),
+        )
+        .unwrap();
+        assert_eq!(
+            plugin_masters(&data.join("Patch.esp")),
+            ["Skyrim.esm", "HighResTexturePack01.esp"]
+        );
+        let plugins_txt = root.path().join("plugins.txt");
+        let loadorder_txt = root.path().join("loadorder.txt");
+        let natives = vec!["skyrim.esm".to_string()];
+        let extensions = [".esm", ".esp"];
+        let result = reconcile_plugins(
+            &data,
+            &plugins_txt,
+            &loadorder_txt,
+            PluginFormat::Original,
+            &natives,
+            &extensions,
+        )
+        .unwrap();
+        let patch = result.iter().find(|plugin| plugin.name == "Patch.esp").unwrap();
+        assert!(!patch.enabled);
+        assert_eq!(patch.missing_masters, ["HighResTexturePack01.esp"]);
+        assert!(result.iter().any(|plugin| plugin.name == "Fine.esp" && plugin.enabled));
+        assert!(!std::fs::read_to_string(&plugins_txt).unwrap().contains("Patch.esp"));
+
+        let files = PluginFiles {
+            data_dir: &data,
+            plugins_txt: &plugins_txt,
+            loadorder_txt: &loadorder_txt,
+            format: PluginFormat::Original,
+            native: &natives,
+            extensions: &extensions,
+        };
+        let refused = set_plugin_enabled(&files, "Patch.esp", Some(true)).unwrap_err();
+        assert!(refused.to_string().contains("HighResTexturePack01.esp"));
     }
 
     #[test]

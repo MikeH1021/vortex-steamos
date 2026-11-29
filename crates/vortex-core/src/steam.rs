@@ -20,6 +20,10 @@ pub struct ScriptExtender {
     pub name: String,
     pub loader: String,
     pub installed: bool,
+    /// The game's launcher that the loader can stand in for, when known.
+    pub launcher: Option<String>,
+    /// Whether Steam starts the game through the extender right now.
+    pub starts_with_game: bool,
 }
 
 /// Pictures of a game that Steam has already downloaded for its library.
@@ -460,6 +464,10 @@ fn find_game(
             name: extender.name.clone(),
             loader: extender.loader.clone(),
             installed: find(&extender.loader).is_some(),
+            launcher: extender.launcher.clone(),
+            starts_with_game: extender.launcher.as_deref().is_some_and(|launcher| {
+                crate::extender::launcher_is_extender(&install_path, &extender.loader, launcher)
+            }),
         }),
         native_plugins: games::native_plugin_names(game, Some(&install_path)),
         link_method: deploy::link_method_for_paths(library, &install_path).ok(),

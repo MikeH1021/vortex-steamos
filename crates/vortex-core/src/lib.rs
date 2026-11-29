@@ -4,6 +4,7 @@
 //! in the sibling `Vortex/` tree is the behavior reference and is not linked.
 
 mod deploy;
+mod extender;
 mod fomod;
 mod games;
 mod install;
@@ -20,6 +21,7 @@ pub use deploy::{
     set_enabled, staging_dir, toggle_mod, DeployReport, DeployRoots, LinkMethod, ModEntry,
     ModError, NexusRef,
 };
+pub use extender::{launcher_is_extender, sync_launcher, LauncherChange, LauncherReport};
 pub use fomod::{
     install_fomod, preview_fomod, FomodChoice, FomodInstall, FomodNote, FomodPlan, InstalledFiles,
 };
@@ -38,7 +40,7 @@ pub use nexus::{
     NexusFile, NexusMod, NexusTransport, NxmGrant, NxmLink, SavedDownload, SearchReport,
 };
 pub use plugins::{
-    apply_classic_timestamps, classic_load_order_time, move_plugin, read_lists, reconcile_plugins,
+    apply_classic_timestamps, classic_load_order_time, move_plugin, plugin_masters, read_lists, reconcile_plugins,
     set_plugin_enabled, write_loadorder_txt, write_plugins_txt, Plugin, PluginFiles, PluginFormat,
     LIST_HEADER,
 };

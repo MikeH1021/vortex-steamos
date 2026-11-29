@@ -15,7 +15,7 @@ use vortex_core::{
     preview_source, purge, read_lists, reconcile_plugins, remove_mod, search_mods,
     set_plugin_enabled, store_key, toggle_mod, validate_account, DeployReport, DownloadItem,
     FailedInstall, FixtureTransport, FomodChoice, GameDef, InstallRules, InstalledFiles,
-    merge_settings, InstalledGame, LiveTransport, ModEntry, NexusTransport, SettingsReport, NxmLink, Plugin, PluginFiles,
+    merge_settings, sync_launcher, InstalledGame, LauncherReport, LiveTransport, ModEntry, NexusTransport, SettingsReport, NxmLink, Plugin, PluginFiles,
     PluginRules, SavedDownload,
 };
 
@@ -71,6 +71,7 @@ fn run() -> Result<(), String> {
             let game = require_game(&args)?;
             let report = purge(&game.staging_path, &game.deploy_roots()).map_err(text)?;
             merge_game_settings(&game, &[])?;
+            sync_extender_launcher(&game)?;
             print_json(&report)
         }
         Some("install") => {
@@ -147,6 +148,8 @@ struct SyncReport {
     deploy: DeployReport,
     /// Lines merged into the game's settings files for the enabled mods.
     settings: Vec<SettingsReport>,
+    /// What was done so that Steam starts the game through its script extender.
+    launcher: Option<LauncherReport>,
     installed: Vec<ModEntry>,
     pending: Vec<DownloadItem>,
     failed: Vec<FailedInstall>,
@@ -287,17 +290,29 @@ fn activate(game: &InstalledGame, take_incoming: bool) -> Result<SyncReport, Str
     };
     let mods = load_mods(&game.staging_path).map_err(text)?;
     let settings = merge_game_settings(game, &mods)?;
+    let launcher = sync_extender_launcher(game)?;
+    // The game was looked up before anything was deployed. Say how it is now.
+    let incoming = incoming_dir(&game.staging_path);
+    let install_path = game.install_path.clone();
+    let mut game = game.clone();
+    if let Some(extender) = game.script_extender.as_mut() {
+        extender.installed = install_path.join(&extender.loader).is_file();
+        if let Some(report) = &launcher {
+            extender.starts_with_game = report.starts_extender;
+        }
+    }
     Ok(SyncReport {
-        game: game.clone(),
+        game,
         mods,
         plugins,
         plugin_warning,
         deploy: deploy_report,
         settings,
+        launcher,
         installed,
         pending,
         failed,
-        incoming: incoming_dir(&game.staging_path),
+        incoming,
     })
 }
 
@@ -341,6 +356,20 @@ fn game_is_running(game: &InstalledGame) -> bool {
             String::from_utf8_lossy(first).to_lowercase().replace('\\', "/").ends_with(&format!("/{program}"))
         })
     })
+}
+
+/// Swap the game's launcher for the extender's loader while the extender is
+/// installed, and put it back when it is not. See `vortex_core::extender`.
+fn sync_extender_launcher(game: &InstalledGame) -> Result<Option<LauncherReport>, String> {
+    let Some(extender) = &game.script_extender else {
+        return Ok(None);
+    };
+    let Some(launcher) = &extender.launcher else {
+        return Ok(None);
+    };
+    sync_launcher(&game.install_path, &extender.loader, launcher)
+        .map(Some)
+        .map_err(text)
 }
 
 fn installed_files(game: &InstalledGame) -> InstalledFiles {

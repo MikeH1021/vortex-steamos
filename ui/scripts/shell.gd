@@ -489,7 +489,27 @@ func _sync(then_view := "", note := "") -> Dictionary:
 	elif not installed.is_empty():
 		_set_status("Installed %s." % _name_list(installed))
 	_tell_settings(result)
+	_tell_launcher(result)
 	return result
+
+
+## The game's launcher being swapped for a script extender's loader, or put back.
+func _tell_launcher(result: Dictionary) -> void:
+	var report = result.get("launcher")
+	if report == null:
+		return
+	var extender: Dictionary = _game().get("script_extender") if _game().get("script_extender") != null else {}
+	var name := str(extender.get("name", "the script extender"))
+	var text := ""
+	match str(report.get("change", "")):
+		"now_extender":
+			text = "Steam now starts %s through %s. The game's own launcher no longer opens." % [_game().get("name", "the game"), name]
+		"restored":
+			text = "%s is gone, so the game's own launcher is back." % name
+		_:
+			return
+	var before := _status_label.text.strip_edges()
+	_set_status(text if before == "" else "%s  %s" % [before, text])
 
 
 ## Key bindings and the like that were just merged into the game's own
@@ -935,7 +955,12 @@ func _describe_game(game: Dictionary) -> void:
 	var waits: bool = game.get("needs_first_launch", false) or (game.get("plugin_format") != null and not proton.get("prefix_exists", false))
 	facts.append("Start it once from Steam first" if waits else "Ready to mod")
 	if not extender.is_empty():
-		facts.append("%s %s" % [extender.get("name", "Mod loader"), "installed" if extender.get("installed", false) else "not installed"])
+		var extender_state := "not installed"
+		if extender.get("starts_with_game", false):
+			extender_state = "starts with the game"
+		elif extender.get("installed", false):
+			extender_state = "installed"
+		facts.append("%s %s" % [extender.get("name", "Mod loader"), extender_state])
 	if game.get("native", false):
 		facts.append("Linux build")
 	facts.append(_short(str(game.get("library_path", ""))))
@@ -1132,7 +1157,11 @@ func _paint_plugins() -> void:
 		var plugin: Dictionary = _plugins[index]
 		var native: bool = plugin.get("native", false)
 		var on: bool = plugin.get("enabled", false)
-		var row := _row(str(plugin.get("name", "")), "Part of the game" if native else "", "GAME" if native else ("ON" if on else "OFF"), on and not native)
+		var missing: Array = plugin.get("missing_masters", [])
+		var fact := "Part of the game" if native else ""
+		if not missing.is_empty():
+			fact = "Needs %s, which is not installed" % ", ".join(missing)
+		var row := _row(str(plugin.get("name", "")), fact, "GAME" if native else ("ON" if on else "OFF"), on and not native)
 		row.set_meta("key", str(plugin.get("name", "")))
 		if native:
 			row.pressed.connect(_set_status.bind("%s is part of the game. It stays on and loads first." % plugin.get("name", "")))

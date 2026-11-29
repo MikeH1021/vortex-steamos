@@ -50,9 +50,10 @@
     },
     "extender": {
       "name": "SKSE64",
-      "loader": "skse64_loader.exe"
+      "loader": "skse64_loader.exe",
+      "launcher": "SkyrimSELauncher.exe"
     },
-    "notes": "SKSE64 installs like any mod: download it from Nexus Mods and this app puts its loader next to the game. Steam still starts the game's own launcher. To start the game through SKSE64, set the game's launch options in Steam to: bash -c 'exec \"${@/SkyrimSELauncher.exe/skse64_loader.exe}\"' -- %command%"
+    "notes": "SKSE64 installs like any mod: download it from Nexus Mods and this app puts its loader next to the game. While it is installed, Steam starts the game through SKSE64: the game's own launcher is set aside and no longer opens, so display settings are changed in the game's settings file or by turning SKSE64 off for a moment."
   },
   {
     "id": "skyrim",
@@ -88,9 +89,10 @@
     },
     "extender": {
       "name": "SKSE",
-      "loader": "skse_loader.exe"
+      "loader": "skse_loader.exe",
+      "launcher": "SkyrimLauncher.exe"
     },
-    "notes": "SKSE installs like any mod: download it from Nexus Mods and this app puts its loader next to the game. Steam still starts the game's own launcher. To start the game through SKSE, set the game's launch options in Steam to: bash -c 'exec \"${@/SkyrimLauncher.exe/skse_loader.exe}\"' -- %command%"
+    "notes": "SKSE installs like any mod: download it from Nexus Mods and this app puts its loader next to the game. While it is installed, Steam starts the game through SKSE: the game's own launcher is set aside and no longer opens, so display settings are changed in the game's settings file or by turning SKSE off for a moment."
   },
   {
     "id": "skyrimvr",
@@ -262,8 +264,10 @@
     },
     "extender": {
       "name": "F4SE",
-      "loader": "f4se_loader.exe"
-    }
+      "loader": "f4se_loader.exe",
+      "launcher": "Fallout4Launcher.exe"
+    },
+    "notes": "F4SE installs like any mod: download it from Nexus Mods and this app puts its loader next to the game. While it is installed, Steam starts the game through F4SE: the game's own launcher is set aside and no longer opens, so display settings are changed in the game's settings file or by turning F4SE off for a moment."
   },
   {
     "id": "fallout4vr",
@@ -335,8 +339,10 @@
     },
     "extender": {
       "name": "NVSE",
-      "loader": "nvse_loader.exe"
-    }
+      "loader": "nvse_loader.exe",
+      "launcher": "FalloutNVLauncher.exe"
+    },
+    "notes": "NVSE installs like any mod: download it from Nexus Mods and this app puts its loader next to the game. While it is installed, Steam starts the game through NVSE: the game's own launcher is set aside and no longer opens, so display settings are changed in the game's settings file or by turning NVSE off for a moment."
   },
   {
     "id": "fallout3",
